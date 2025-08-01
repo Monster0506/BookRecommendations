@@ -1,0 +1,242 @@
+{% extends 'base.html' %}
+
+{% block title %}Book Swipe{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center mb-3">
+        <div class="col-md-6">
+            <label for="recommendation-mode-picker" class="form-label">Choose Recommendation Mode:</label>
+            <select class="form-select" id="recommendation-mode-picker">
+                <option value="auto" selected>Auto (Mixed)</option>
+                <option value="svd">SVD</option>
+                <option value="graph">Graph-like</option>
+                <option value="popular">Popular</option>
+                <option value="random">Random</option>
+            </select>
+        </div>
+    </div>
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card book-card">
+                <div class="loading-spinner" id="book-loading-spinner" style="display: none;"></div>
+                <img id="book-cover" src="" class="card-img-top" alt="Book Cover" style="display: none;">
+                <div class="card-body">
+                    <h5 class="card-title" id="book-title">Loading...</h5>
+                    <p class="card-text" id="book-author"></p>
+                    <p class="card-text" id="book-publisher"></p>
+                    <p class="card-text" id="book-year"></p>
+                    <p class="card-text text-muted small" id="book-description"></p>
+                    <p class="card-text"><small class="text-muted">Source: <span id="recommendation-source"></span></small></p>
+                    <input type="hidden" id="book-isbn" value="">
+                    <div class="d-flex justify-content-around mt-3">
+                        <button class="btn btn-danger btn-lg" id="dislike-btn" disabled>Dislike</button>
+                        <button class="btn btn-secondary btn-lg" id="skip-btn" disabled>Skip</button>
+                        <button class="btn btn-success btn-lg" id="like-btn" disabled>Like</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .book-card {
+        width: 100%;
+        max-width: 400px;
+        margin: auto;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        min-height: 500px; /* Ensure card has a minimum height */
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+    }
+    .book-card img {
+        max-height: 400px;
+        object-fit: contain;
+        background-color: #f8f9fa;
+        width: 100%;
+    }
+    .loading-spinner {
+        border: 8px solid #f3f3f3;
+        border-top: 8px solid #3498db;
+        border-radius: 50%;
+        width: 60px;
+        height: 60px;
+        animation: spin 2s linear infinite;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        margin-top: -30px; /* Half of height */
+        margin-left: -30px; /* Half of width */
+        z-index: 10;
+    }
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const bookCover = document.getElementById('book-cover');
+        const bookTitle = document.getElementById('book-title');
+        const bookAuthor = document.getElementById('book-author');
+        const bookPublisher = document.getElementById('book-publisher');
+        const bookYear = document.getElementById('book-year');
+        const bookDescription = document.getElementById('book-description');
+        const bookIsbn = document.getElementById('book-isbn');
+        const recommendationSource = document.getElementById('recommendation-source');
+        const likeBtn = document.getElementById('like-btn');
+        const dislikeBtn = document.getElementById('dislike-btn');
+        const skipBtn = document.getElementById('skip-btn');
+        const bookLoadingSpinner = document.getElementById('book-loading-spinner');
+        const recommendationModePicker = document.getElementById('recommendation-mode-picker');
+
+        let currentRecommendationMode = recommendationModePicker.value;
+
+        function toggleLoading(isLoading) {
+            if (isLoading) {
+                bookLoadingSpinner.style.display = 'block';
+                bookCover.style.display = 'none';
+                bookTitle.textContent = 'Loading...';
+                bookAuthor.textContent = '';
+                bookPublisher.textContent = '';
+                bookYear.textContent = '';
+                bookDescription.textContent = '';
+                recommendationSource.textContent = '';
+                bookIsbn.value = '';
+                likeBtn.disabled = true;
+                dislikeBtn.disabled = true;
+                skipBtn.disabled = true;
+            } else {
+                bookLoadingSpinner.style.display = 'none';
+                bookCover.style.display = 'block';
+                likeBtn.disabled = false;
+                dislikeBtn.disabled = false;
+                skipBtn.disabled = false;
+            }
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        function fetchNextBook() {
+            toggleLoading(true);
+            const selectedMode = recommendationModePicker.value;
+            fetch(`{% url "book_catalog:get_next_book" %}?mode=${selectedMode}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.book) {
+                        bookTitle.textContent = data.book.title;
+                        bookAuthor.textContent = data.book.author;
+                        bookPublisher.textContent = data.book.publisher;
+                        bookYear.textContent = data.book.publication_year;
+                        bookDescription.textContent = data.book.description;
+                        bookIsbn.value = data.book.isbn;
+                        recommendationSource.textContent = data.book.source;
+
+                        // If description is empty, try to fetch it from get_book_summary
+                        if (!data.book.description || data.book.description.trim() === '') {
+                            fetch(`{% url "book_catalog:get_book_summary" %}?isbn=${data.book.isbn}`)
+                                .then(response => response.json())
+                                .then(summaryData => {
+                                    if (summaryData.summary) {
+                                        bookDescription.textContent = summaryData.summary;
+                                    } else {
+                                        bookDescription.textContent = "No summary available.";
+                                    }
+                                })
+                                .catch(error => {
+                                    console.error('Error fetching book summary:', error);
+                                    bookDescription.textContent = "Error loading summary.";
+                                });
+                        }
+                        
+                        // Load image using fetchCover function
+                        fetchCover(data.book.isbn, bookCover, 'L');
+                        bookCover.onload = () => toggleLoading(false);
+                        bookCover.onerror = () => {
+                            console.error('Error loading image for ISBN:', data.book.isbn);
+                            toggleLoading(false);
+                        };
+
+                    } else {
+                        bookTitle.textContent = "No more books to recommend!";
+                        bookAuthor.textContent = "";
+                        bookPublisher.textContent = "";
+                        bookYear.textContent = "";
+                        bookIsbn.value = "";
+                        recommendationSource.textContent = '';
+                        bookCover.src = ""; // Clear cover
+                        toggleLoading(false);
+                        likeBtn.disabled = true;
+                        dislikeBtn.disabled = true;
+                        skipBtn.disabled = true;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching next book:', error);
+                    toggleLoading(false);
+                });
+        }
+
+        function sendInteraction(interactionType) {
+            const isbn = bookIsbn.value;
+            if (!isbn) return;
+
+            toggleLoading(true); // Show loading while sending interaction and fetching next book
+
+            fetch('{% url "book_catalog:record_interaction" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    isbn: isbn,
+                    interaction_type: interactionType
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    fetchNextBook();
+                } else {
+                    console.error('Error recording interaction:', data.message);
+                    toggleLoading(false);
+                }
+            })
+            .catch(error => {
+                console.error('Error sending interaction:', error);
+                toggleLoading(false);
+            });
+        }
+
+        likeBtn.addEventListener('click', () => sendInteraction('LIKE'));
+        dislikeBtn.addEventListener('click', () => sendInteraction('DISLIKE'));
+        skipBtn.addEventListener('click', () => sendInteraction('SKIP'));
+
+        // Initial book load
+        fetchNextBook();
+
+        recommendationModePicker.addEventListener('change', function() {
+            fetchNextBook(); // Fetch a new book when the mode changes
+        });
+    });
+</script>
+{% endblock %}

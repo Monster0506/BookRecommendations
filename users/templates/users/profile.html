@@ -1,0 +1,219 @@
+{% extends 'base.html' %}
+
+{% block title %}User Profile{% endblock %}
+
+{% block content %}
+<h1 class="my-4">{{ user.username }}'s Profile</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <h2>User Statistics</h2>
+        <p><strong>Liked Books:</strong> {{ liked_books_count }}</p>
+        <p><strong>Disliked Books:</strong> {{ disliked_books_count }}</p>
+
+        <h3 class="mt-4">Preferred Genres</h3>
+        {% if preferred_genres %}
+            <ul class="list-group">
+                {% for genre, count in preferred_genres %}
+                    <li class="list-group-item">{{ genre }} ({{ count }} books)</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No preferred genres yet. Like more books to see your personalized genres!</p>
+        {% endif %}
+    </div>
+    <div class="col-md-6">
+        <h2>Similar Users</h2>
+        {% if similar_users %}
+            <ul class="list-group">
+                {% for s_user in similar_users %}
+                    <li class="list-group-item">
+                        {{ s_user.user.username }} ({{ s_user.shared_likes_count }} shared liked books)
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No similar users found yet. Interact with more books to find users with similar tastes!</p>
+        {% endif %}
+    </div>
+</div>
+
+<h2 class="mt-5">Liked Books</h2>
+{% if liked_books %}
+    <div class="row">
+        {% for book in liked_books %}
+            <div class="col-md-4 mb-4">
+                <div class="card h-100">
+                    <img src="" data-isbn="{{ book.isbn }}" class="card-img-top book-cover-img" alt="Book Cover">
+                    <div class="card-body">
+                        <h5 class="card-title">{{ book.title }}</h5>
+                        <p class="card-text">{{ book.author }}</p>
+                        <p class="card-text text-muted small" data-description-target="{{ book.isbn }}">{{ book.description|truncatewords:30 }}</p>
+                        <p class="card-text"><small class="text-muted">{{ book.publication_year }} - {{ book.publisher }}</small></p>
+                        <p class="card-text"><small class="text-muted book-genre" data-isbn="{{ book.isbn }}"></small></p>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <p>You haven't liked any books yet. Start swiping to build your collection!</p>
+{% endif %}
+
+<h2 class="mt-5">Disliked Books</h2>
+{% if disliked_books %}
+    <div class="row">
+        {% for book in disliked_books %}
+            <div class="col-md-4 mb-4">
+                <div class="card h-100">
+                    <img src="" data-isbn="{{ book.isbn }}" class="card-img-top book-cover-img" alt="Book Cover">
+                    <div class="card-body">
+                        <h5 class="card-title">{{ book.title }}</h5>
+                        <p class="card-text">{{ book.author }}</p>
+                        <p class="card-text text-muted small" data-description-target="{{ book.isbn }}">{{ book.description|truncatewords:30 }}</p>
+                        <p class="card-text"><small class="text-muted">{{ book.publication_year }} - {{ book.publisher }}</small></p>
+                        <p class="card-text"><small class="text-muted book-genre" data-isbn="{{ book.isbn }}"></small></p>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <p>You haven't disliked any books yet.</p>
+{% endif %}
+
+{% block extra_js %}
+<script>
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // Function to fetch covers for multiple ISBNs
+    function fetchCovers(isbns) {
+        if (isbns.length === 0) return;
+        fetch(`/books/get_book_cover_urls/?isbns=${isbns.join(',')}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.cover_urls) {
+                    for (const isbn in data.cover_urls) {
+                        const imgElement = document.querySelector(`.book-cover-img[data-isbn="${isbn}"]`);
+                        if (imgElement) {
+                            imgElement.src = data.cover_urls[isbn];
+                        }
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching covers:', error);
+                // Fallback for all images on error
+                document.querySelectorAll('.book-cover-img').forEach(img => {
+                    img.src = '/static/images/default_book_cover.png';
+                });
+            });
+    }
+
+    // Function to fetch genres for multiple ISBNs
+    function fetchGenres(isbns) {
+        if (isbns.length === 0) return;
+        fetch(`/books/get_book_genres/?isbns=${isbns.join(',')}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.genres) {
+                    for (const isbn in data.genres) {
+                        const genreElement = document.querySelector(`.book-genre[data-isbn="${isbn}"]`);
+                        if (genreElement) {
+                            genreElement.textContent = `Genre: ${data.genres[isbn]}`;
+                        }
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching genres:', error);
+                document.querySelectorAll('.book-genre').forEach(span => {
+                    span.textContent = 'Genre: N/A';
+                });
+            });
+    }
+
+    function fetchSummary(isbn, summaryElement) {
+        fetch(`/books/get_book_summary/?isbn=${isbn}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.summary) {
+                    summaryElement.textContent = data.summary.substring(0, 150) + '...'; // Truncate for display
+                } else {
+                    summaryElement.textContent = 'No summary available.';
+                }
+            })
+            .catch(error => {
+                console.error('Error fetching summary:', error);
+                summaryElement.textContent = 'Error fetching summary.';
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const allIsbns = [];
+        document.querySelectorAll('.book-cover-img, .book-genre, [data-description-target]').forEach(element => {
+            const isbn = element.dataset.isbn || element.dataset.descriptionTarget;
+            if (isbn && !allIsbns.includes(isbn)) {
+                allIsbns.push(isbn);
+            }
+        });
+
+        fetchCovers(allIsbns);
+        fetchGenres(allIsbns);
+
+        const bookDescriptionElements = document.querySelectorAll('[data-description-target]');
+        bookDescriptionElements.forEach(p => {
+            const isbn = p.dataset.descriptionTarget;
+            if (isbn && p.textContent.trim() === '') { // Only fetch if description is empty
+                fetchSummary(isbn, p);
+            }
+        });
+
+        const removeButtons = document.querySelectorAll('.remove-book-btn');
+        removeButtons.forEach(button => {
+            button.addEventListener('click', function() {
+                const isbnToRemove = this.dataset.isbn;
+                const interactionTypeToRemove = this.dataset.interactionType; // Get interaction type
+                const cardElement = this.closest('.col-md-4'); // Get the parent column element
+
+                fetch('{% url "users:remove_interaction" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({ isbn: isbnToRemove, interaction_type: interactionTypeToRemove })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        if (cardElement) {
+                            cardElement.remove(); // Remove the book card from the DOM
+                        }
+                        console.log(data.message);
+                    } else {
+                        console.error('Error removing book:', data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Network error during book removal:', error);
+                });
+            });
+        });
+    });
+</script>
+{% endblock %}
+{% endblock %}
